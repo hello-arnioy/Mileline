@@ -82,6 +82,7 @@ th { color:var(--muted); font-weight:600; }
 td { font-family:ui-monospace,monospace; }
 tr:last-child td { border-bottom:0; }
 .history { margin-top:0; }
+.health-import-status:empty { margin:0; }
 .history-entry { padding:15px 22px; border-bottom:1px solid var(--divider); display:flex; align-items:center; justify-content:space-between; gap:10px; }
 .history-entry:last-child { border:0; }
 .history-entry p { margin:5px 0 0; }
@@ -99,6 +100,10 @@ footer span:first-child { font-weight:800; letter-spacing:.07em; }
 .icon-button { display:grid; place-items:center; border:1px solid var(--divider); background:var(--panel); border-radius:8px; min-width:38px; min-height:38px; }
 .icon-button:hover { color:var(--brand-light); }
 .icon-button { font-size:1.35rem; }
+.heart-rate { margin-top:12px; padding:11px 12px; background:#251d19; border:1px solid var(--divider); border-radius:9px; }
+.heart-rate-row { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.heart-rate-row button { min-height:42px; }
+.heart-rate p { margin:5px 0 0; color:var(--muted); font-size:.85rem; overflow-wrap:anywhere; }
 .share-last { margin-top:8px; width:100%; }
 .history-actions { display:flex; flex-wrap:wrap; gap:6px; }
 dialog { width:min(440px, calc(100% - 24px)); max-height:calc(100% - 24px); padding:16px; border:1px solid var(--divider); border-radius:15px; background:var(--panel); color:var(--white); }

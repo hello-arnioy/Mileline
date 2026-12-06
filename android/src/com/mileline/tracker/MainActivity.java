@@ -2,11 +2,13 @@ package com.mileline.tracker;
 
 import android.Manifest;
 import android.app.Activity;
+import android.bluetooth.BluetoothManager;
 import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.health.connect.HealthConnectManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -33,17 +35,25 @@ import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 import java.util.UUID;
 
+import org.json.JSONArray;
+
 public final class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net";
     private static final String ORIGIN = "https://" + HOST;
     private static final int LOCATION = 1;
     private static final int SAVE_FILE = 2;
     private static final int NOTIFICATIONS = 3;
+    private static final int HEART_RATE = 4;
+    private static final int HEALTH_CONNECT = 5;
     private static final int BACKGROUND = Color.rgb(21, 19, 17);
 
     private WebView app;
     private boolean locationPermissionPending;
     private boolean recordingRequested;
+    private boolean heartRatePickerRequested;
+    private HeartRateDevicePicker heartRatePicker;
+    private String pendingHealthWindows;
+    private boolean healthReadInProgress;
     private GeolocationPermissions.Callback locationRequest;
     private byte[] pendingExport;
     private String exportSuccess;
@@ -71,7 +81,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.6.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.8.0");
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -116,6 +126,20 @@ public final class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
+        if (request == HEALTH_CONNECT) {
+            String windows = pendingHealthWindows;
+            pendingHealthWindows = null;
+            if (windows != null) {
+                if (hasHeartRateReadPermission()) readHealthConnect(windows);
+                else sendHealthResult(new JSONArray().put("permission"));
+            }
+            return;
+        }
+        if (request == HEART_RATE) {
+            if (canScanHeartRateDevices()) showHeartRatePicker();
+            else showHeartRatePermissionMessage();
+            return;
+        }
         if (request != LOCATION) return;
         locationPermissionPending = false;
         boolean granted = hasPreciseLocation();
@@ -124,11 +148,109 @@ public final class MainActivity extends Activity {
             locationRequest = null;
             callback.invoke(ORIGIN, granted, false);
         }
+        if (heartRatePickerRequested) {
+            heartRatePickerRequested = false;
+            if (granted) showHeartRatePicker();
+            else showHeartRatePermissionMessage();
+        }
         if (recordingRequested) {
             recordingRequested = false;
             if (granted) startRecording();
             else notifyRecordingRequest("permission");
         }
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        HeartRateMonitor.INSTANCE.setAppVisible(true);
+    }
+
+    @Override
+    protected void onStop() {
+        if (heartRatePicker != null) {
+            heartRatePicker.dismiss();
+            heartRatePicker = null;
+        }
+        HeartRateMonitor.INSTANCE.setAppVisible(false);
+        super.onStop();
+    }
+
+    private boolean canScanHeartRateDevices() {
+        if (Build.VERSION.SDK_INT < 31) return hasPreciseLocation();
+        return HeartRateMonitor.canConnect(this)
+            && checkSelfPermission(Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestHeartRatePicker() {
+        if (RunRecordingService.isRecording()) return;
+        if (canScanHeartRateDevices()) {
+            showHeartRatePicker();
+        } else if (Build.VERSION.SDK_INT >= 31) {
+            requestPermissions(new String[]{ Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT },
+                HEART_RATE);
+        } else {
+            heartRatePickerRequested = true;
+            requestPreciseLocation();
+        }
+    }
+
+    private void showHeartRatePermissionMessage() {
+        String message = Build.VERSION.SDK_INT >= 31 ? "Allow Nearby devices to scan for a heart-rate monitor."
+            : "Allow precise location to scan for Bluetooth devices on this version of Android.";
+        Toast.makeText(this, message, Toast.LENGTH_LONG).show();
+    }
+
+    private void showHeartRatePicker() {
+        if (RunRecordingService.isRecording()) return;
+        BluetoothManager bluetooth = getSystemService(BluetoothManager.class);
+        var adapter = bluetooth == null ? null : bluetooth.getAdapter();
+        if (adapter == null || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_BLUETOOTH_LE)) {
+            Toast.makeText(this, "This phone does not support Bluetooth Low Energy.", Toast.LENGTH_LONG).show();
+        } else if (!adapter.isEnabled()) {
+            Toast.makeText(this, "Turn on Bluetooth, then try again.", Toast.LENGTH_LONG).show();
+        } else {
+            if (heartRatePicker != null) heartRatePicker.dismiss();
+            heartRatePicker = new HeartRateDevicePicker(this, adapter);
+            heartRatePicker.show();
+        }
+    }
+
+    private boolean healthConnectAvailable() {
+        return Build.VERSION.SDK_INT >= 34 && getSystemService(HealthConnectManager.class) != null;
+    }
+
+    private boolean hasHeartRateReadPermission() {
+        return checkSelfPermission(HealthConnectHeartRate.READ_PERMISSION) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void requestHealthImport(String windows) {
+        if (healthReadInProgress || pendingHealthWindows != null) return;
+        if (!healthConnectAvailable()) {
+            sendHealthResult(new JSONArray().put("unavailable"));
+        } else if (hasHeartRateReadPermission()) {
+            readHealthConnect(windows);
+        } else {
+            pendingHealthWindows = windows;
+            requestPermissions(new String[]{HealthConnectHeartRate.READ_PERMISSION}, HEALTH_CONNECT);
+        }
+    }
+
+    private void readHealthConnect(String windows) {
+        HealthConnectManager manager = getSystemService(HealthConnectManager.class);
+        if (manager == null) {
+            sendHealthResult(new JSONArray().put("unavailable"));
+            return;
+        }
+        healthReadInProgress = true;
+        HealthConnectHeartRate.read(manager, getMainExecutor(), windows, result -> {
+            healthReadInProgress = false;
+            sendHealthResult(result);
+        });
+    }
+
+    private void sendHealthResult(JSONArray result) {
+        if (!isDestroyed()) app.evaluateJavascript("window.onHealthConnectResult(" + result + ")", null);
     }
 
     private void startRecording() {
@@ -206,6 +328,31 @@ public final class MainActivity extends Activity {
     }
 
     private final class AndroidActions {
+        @JavascriptInterface
+        public boolean supportsHeartRateImport() {
+            return healthConnectAvailable();
+        }
+
+        @JavascriptInterface
+        public void importHeartRate(String windows) {
+            runOnUiThread(() -> requestHealthImport(windows));
+        }
+
+        @JavascriptInterface
+        public void connectHeartRateDevice() {
+            runOnUiThread(MainActivity.this::requestHeartRatePicker);
+        }
+
+        @JavascriptInterface
+        public void disconnectHeartRateDevice() {
+            runOnUiThread(HeartRateMonitor.INSTANCE::disconnect);
+        }
+
+        @JavascriptInterface
+        public String readHeartRate() {
+            return HeartRateMonitor.INSTANCE.readSnapshot();
+        }
+
         @JavascriptInterface
         public void startRecording() {
             runOnUiThread(MainActivity.this::startRecording);

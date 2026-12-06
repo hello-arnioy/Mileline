@@ -46,6 +46,10 @@ let splitRevision = "";
 const tiles = new Map();
 const android = window.MilelineAndroid;
 const nativeRecording = typeof android?.readRecordingEvents === "function";
+const heartRateSupported = typeof android?.readHeartRate === "function";
+const healthImportSupported = android?.supportsHeartRateImport?.() === true;
+let healthImportEntry = null;
+let heartRateDeviceSelected = false;
 let recordingOffset = 0;
 let recordingRequestPending = false;
 if (android) el("storage-note").textContent = "Run history is stored on this device.";
@@ -110,7 +114,7 @@ function start() {
 }
 function createRun(startTime) {
   run = { state:"acquiring", start:startTime, active:0, since:null, meters:0, speed:null,
-    anchor:null, points:[], marks:[], lastSample:null, segment:0 };
+    anchor:null, points:[], marks:[], heartRate:[], activeWindows:[], lastSample:null, segment:0 };
   resetMap();
   setGps("Waiting for a GPS fix to start recording.");
 }
@@ -130,7 +134,7 @@ function syncRecording() {
   if (!nativeRecording) return;
   const events = JSON.parse(android.readRecordingEvents(recordingOffset));
   recordingOffset += events.length;
-  for (const [type, time, lat, lon, accuracy, speed] of events) {
+  for (const [type, time, ...values] of events) {
     if (type === "start" || type === "resume") {
       clearWatch();
       liveLocation = null;
@@ -138,7 +142,10 @@ function syncRecording() {
       if (type === "start") createRun(time);
       else acquireFix();
     } else if (type === "fix") {
+      const [lat, lon, accuracy, speed] = values;
       receivePosition({ coords:{ latitude:lat, longitude:lon, accuracy, speed }, timestamp:time }, true);
+    } else if (type === "heartRate") {
+      if (run.state === "running") run.heartRate.push([activeTime(run, time), values[0]]);
     } else if (type === "pause") {
       pauseAt(time);
     } else if (type === "unavailable") {
@@ -268,6 +275,7 @@ function pause() {
   render();
 }
 function pauseAt(time) {
+  if (run.since !== null && time > run.since) run.activeWindows.push([run.since, time]);
   run.active = activeTime(run, time);
   run.since = null;
   run.state = "paused";
@@ -296,11 +304,16 @@ function finish() {
     syncRecording();
   }
   const completed = run;
-  completed.elapsed = activeTime(completed);
+  const finishedAt = Date.now();
+  completed.elapsed = activeTime(completed, finishedAt);
+  if (completed.since !== null && finishedAt > completed.since) completed.activeWindows.push([completed.since, finishedAt]);
   completed.saved = false;
   if (completed.points.length) {
     const id = String(completed.start);
-    history = [{ id, start:completed.start, elapsed:completed.elapsed, meters:completed.meters, points:completed.points }, ...history];
+    const entry = { id, start:completed.start, elapsed:completed.elapsed, meters:completed.meters,
+      points:completed.points, activeWindows:completed.activeWindows };
+    if (completed.heartRate.length) entry.heartRate = completed.heartRate;
+    history = [entry, ...history];
     completed.saved = writeStorage(HISTORY_KEY, history);
   }
   releaseScreen();
@@ -515,10 +528,23 @@ function render() {
   el("finish").hidden = !active;
   el("share-last").hidden = active || history.length === 0;
   renderLocation();
+  renderHeartRate();
   el("split-unit").textContent = unit === "km" ? "PER KILOMETER" : "PER MILE";
   el("splits-empty").textContent = "Your first split will appear after 1 " + unit + ".";
   renderSplits(session);
   drawMap();
+}
+function renderHeartRate() {
+  if (!heartRateSupported) return;
+  const [status, selected, bpm, validUntil] = JSON.parse(android.readHeartRate());
+  heartRateDeviceSelected = selected;
+  el("heart-rate").hidden = false;
+  const button = el("heart-rate-device");
+  button.textContent = selected ? "Disconnect" : "Connect device";
+  button.disabled = !selected && (recordingRequestPending || Boolean(run && run.state !== "paused"));
+  el("bpm").textContent = validUntil > Date.now() && bpm > 0 ? bpm : "—";
+  const message = selected || !button.disabled ? status : "Pause the run to connect a device.";
+  if (el("heart-rate-status").textContent !== message) el("heart-rate-status").textContent = message;
 }
 function renderLocation() {
   const label = {
@@ -586,6 +612,22 @@ function renderHistory() {
     const details = document.createElement("p");
     details.textContent = (entry.meters / unitLength()).toFixed(2) + " " + unit + " · " + clock(entry.elapsed);
     info.append(date, details);
+    if (entry.healthHeartRate) {
+      const heartRate = document.createElement("p");
+      const { average, peak } = entry.healthHeartRate;
+      heartRate.textContent = average + " BPM avg · " + peak + " BPM peak · Health Connect";
+      info.append(heartRate);
+    } else if (entry.heartRate?.length) {
+      let total = 0;
+      let peak = 0;
+      for (const [, bpm] of entry.heartRate) {
+        total += bpm;
+        peak = Math.max(peak, bpm);
+      }
+      const heartRate = document.createElement("p");
+      heartRate.textContent = Math.round(total / entry.heartRate.length) + " BPM avg · " + peak + " BPM peak";
+      info.append(heartRate);
+    }
     const download = document.createElement("button");
     download.type = "button";
     download.className = "outline";
@@ -599,10 +641,57 @@ function renderHistory() {
     const actions = document.createElement("div");
     actions.className = "history-actions";
     actions.append(download, share);
+    if (healthImportSupported && !entry.heartRate?.length && entry.elapsed > 0) {
+      const importButton = document.createElement("button");
+      importButton.type = "button";
+      importButton.className = "outline";
+      importButton.textContent = entry.healthHeartRate ? "Refresh heart rate" : "Import heart rate";
+      importButton.disabled = healthImportEntry !== null;
+      importButton.addEventListener("click", () => importHeartRate(entry));
+      actions.append(importButton);
+    }
     row.append(info, actions);
     list.append(row);
   }
 }
+function heartRateImportWindows(entry) {
+  if (entry.activeWindows?.length) return entry.activeWindows;
+  const first = entry.points[0]?.t ?? entry.start;
+  const last = entry.points.at(-1)?.t ?? first;
+  return [[first, Math.max(first + entry.elapsed, last + 1)]];
+}
+function importHeartRate(entry) {
+  if (healthImportEntry) return;
+  healthImportEntry = entry;
+  el("health-import-status").textContent = "Reading heart rate from Health Connect…";
+  renderHistory();
+  android.importHeartRate(JSON.stringify(heartRateImportWindows(entry)));
+}
+window.onHealthConnectResult = ([result, average, peak, samples]) => {
+  const entry = healthImportEntry;
+  if (!entry) return;
+  healthImportEntry = null;
+  const messages = {
+    empty:"No heart-rate readings found for this run. Sync your watch app with Health Connect, then try again.",
+    permission:"Allow Mileline to read heart rate in Health Connect, then try again.",
+    unavailable:"Health Connect import is unavailable on this phone.",
+    invalid:"This run does not have a valid recording time.",
+    retry:"Could not read heart rate from Health Connect. Try again."
+  };
+  if (result === "saved") {
+    const imported = { ...entry, healthHeartRate:{ average, peak, samples } };
+    const updated = history.map(item => item === entry ? imported : item);
+    if (writeStorage(HISTORY_KEY, updated)) {
+      history = updated;
+      el("health-import-status").textContent = "Heart rate saved to the run.";
+    } else {
+      el("health-import-status").textContent = "Could not save heart rate. Device storage may be full.";
+    }
+  } else {
+    el("health-import-status").textContent = messages[result] ?? messages.retry;
+  }
+  renderHistory();
+};
 function downloadGpx(entry) {
   const segments = [];
   let index = -1;
@@ -644,6 +733,11 @@ el("primary").addEventListener("click", () => {
   else pause();
 });
 el("finish").addEventListener("click", finish);
+el("heart-rate-device").addEventListener("click", () => {
+  if (!heartRateSupported) return;
+  if (heartRateDeviceSelected) android.disconnectHeartRateDevice();
+  else android.connectHeartRateDevice();
+});
 el("enable-location").addEventListener("click", () => {
   if (android) {
     locationState = "waiting";
@@ -679,6 +773,8 @@ setInterval(() => {
     render();
   } else if (run) {
     render();
+  } else {
+    renderHeartRate();
   }
 }, 500);
 syncRecording();

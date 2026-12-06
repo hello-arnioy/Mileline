@@ -52,6 +52,13 @@
           <div id="progress" class="progress" role="progressbar" aria-label="Marathon distance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
           <div class="progress-label"><span>Marathon progress</span><span id="goal">42.195 km</span></div>
           <div class="actions"><button id="primary" class="primary" type="button"><span id="primary-icon" data-icon="play"></span><span id="primary-label">Start run</span></button><button id="finish" class="outline" type="button" hidden><span data-icon="stop"></span> Finish</button></div>
+          <section id="heart-rate" class="heart-rate" aria-labelledby="heart-rate-label" hidden>
+            <div class="heart-rate-row">
+              <div><div class="metric-label" id="heart-rate-label">HEART RATE</div><div class="reading"><strong id="bpm">—</strong> <span>BPM</span></div></div>
+              <button id="heart-rate-device" class="outline" type="button">Connect device</button>
+            </div>
+            <p id="heart-rate-status" role="status"></p>
+          </section>
           <button id="share-last" class="outline share-last" type="button" hidden><span data-icon="share"></span> Share last run</button>
           <p id="gps-status" class="gps-status" role="status"><span data-icon="target"></span><span id="gps-message">Tap Start run to record your route.</span></p>
         </aside>
@@ -64,7 +71,7 @@
     </section>
     <section id="history-view" hidden>
       <div class="page-heading"><div><div class="eyebrow"><span></span> MILELINE</div><h1>Run History<span>.</span></h1></div></div>
-      <section class="splits history"><div class="panel-head"><h2><span data-icon="history"></span> Saved runs</h2><span class="tag">THIS DEVICE</span></div><p id="history-empty">Tap Finish after recording a run to save your route, distance, and time here.</p><div id="history-list"></div></section>
+      <section class="splits history"><div class="panel-head"><h2><span data-icon="history"></span> Saved runs</h2><span class="tag">THIS DEVICE</span></div><p id="history-empty">Tap Finish after recording a run to save your route, distance, and time here.</p><p id="health-import-status" class="health-import-status" role="status"></p><div id="history-list"></div></section>
     </section>
     <footer><span>MILELINE</span><span id="storage-note">Run history is stored in this browser.</span></footer>
   </main>

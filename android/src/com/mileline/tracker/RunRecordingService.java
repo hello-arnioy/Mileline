@@ -79,6 +79,18 @@ public final class RunRecordingService extends Service {
         }
     }
 
+    static boolean isRecording() {
+        synchronized (LOCK) {
+            return recording;
+        }
+    }
+
+    static void recordHeartRate(int bpm) {
+        synchronized (LOCK) {
+            if (recording) events.add(new JSONArray().put("heartRate").put(System.currentTimeMillis()).put(bpm));
+        }
+    }
+
     private static void addEvent(String type) {
         events.add(new JSONArray().put(type).put(System.currentTimeMillis()));
     }
@@ -89,7 +101,11 @@ public final class RunRecordingService extends Service {
             try {
                 Notification notification = recordingNotification();
                 if (Build.VERSION.SDK_INT >= 29) {
-                    startForeground(NOTIFICATION, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+                    int types = ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION;
+                    if (HeartRateMonitor.INSTANCE.hasDevice() && HeartRateMonitor.canConnect(this)) {
+                        types |= ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE;
+                    }
+                    startForeground(NOTIFICATION, notification, types);
                 } else {
                     startForeground(NOTIFICATION, notification);
                 }
@@ -98,6 +114,7 @@ public final class RunRecordingService extends Service {
                     stopSelfResult(startId);
                     return START_NOT_STICKY;
                 }
+                HeartRateMonitor.INSTANCE.setRecording(true);
                 if (listener == null) {
                     locations = getSystemService(LocationManager.class);
                     listener = new LocationListener() {
@@ -174,6 +191,7 @@ public final class RunRecordingService extends Service {
                 listener = null;
             }
         }
+        HeartRateMonitor.INSTANCE.setRecording(false);
         stopForeground(STOP_FOREGROUND_REMOVE);
         super.onDestroy();
     }
