@@ -14,6 +14,8 @@ Tap **Start run** and wait for a GPS fix. On Android, the run keeps recording wh
 
 Open **History** to see saved runs or choose **Download GPX** to export a route. History is stored on your device and is cleared if you uninstall the app or clear its data. Map tiles load from OpenStreetMap when an internet connection is available.
 
+Next to **Goal progress**, tap **Edit** and enter a distance in kilometers or miles. Mileline remembers the goal on this device. Reaching the goal fills the progress bar and recording continues until you finish the run.
+
 ### Track heart rate on Android
 
 Turn on **Broadcast Heart Rate** on your watch or monitor. In Mileline, tap **Connect device** under Heart Rate and select the device. Connect before you start a run or while it is paused. If the phone asks, allow **Nearby devices** (or **Precise location** on Android 11 and earlier).

@@ -49,8 +49,10 @@
             <div><div class="metric-label"><span data-icon="bolt"></span> CURRENT PACE</div><div class="reading"><strong id="pace">—</strong> <span class="pace-unit">min/km</span></div></div>
             <div><div class="metric-label"><span data-icon="chart"></span> AVERAGE PACE</div><div class="reading"><strong id="average">—</strong> <span class="pace-unit">min/km</span></div></div>
           </div>
-          <div id="progress" class="progress" role="progressbar" aria-label="Marathon distance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
-          <div class="progress-label"><span>Marathon progress</span><span id="goal">42.195 km</span></div>
+          <div class="distance-goal">
+            <div class="progress-label"><span id="progress-title">Goal progress</span><button id="edit-goal" class="outline" type="button"><span id="goal">42.195 km</span><span class="goal-edit-label">Edit</span></button></div>
+            <div id="progress" class="progress" role="progressbar" aria-labelledby="progress-title" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
+          </div>
           <div class="actions"><button id="primary" class="primary" type="button"><span id="primary-icon" data-icon="play"></span><span id="primary-label">Start run</span></button><button id="finish" class="outline" type="button" hidden><span data-icon="stop"></span> Finish</button></div>
           <section id="heart-rate" class="heart-rate" aria-labelledby="heart-rate-label" hidden>
             <div class="heart-rate-row">
@@ -75,6 +77,15 @@
     </section>
     <footer><span>MILELINE</span><span id="storage-note">Run history is stored in this browser.</span></footer>
   </main>
+  <dialog id="goal-dialog" aria-labelledby="goal-title">
+    <div class="dialog-heading"><h2 id="goal-title">Distance goal</h2></div>
+    <form id="goal-form" novalidate>
+      <label for="goal-input">Target distance (<span id="goal-input-unit">km</span>)</label>
+      <input id="goal-input" type="number" inputmode="decimal" step="any" autofocus aria-describedby="goal-error">
+      <p id="goal-error" class="dialog-message" role="alert"></p>
+      <div class="dialog-actions"><button id="goal-cancel" class="outline" type="button">Cancel</button><button class="primary" type="submit">Save goal</button></div>
+    </form>
+  </dialog>
   <dialog id="card-dialog" aria-labelledby="card-title">
     <div class="dialog-heading"><h2 id="card-title">Achievement card</h2><form method="dialog"><button class="icon-button" aria-label="Close card">×</button></form></div>
     <canvas id="achievement" width="1080" height="1080" role="img" aria-label="Run achievement card"></canvas>

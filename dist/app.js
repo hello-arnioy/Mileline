@@ -22,15 +22,19 @@ function paintIcon(node) {
 }
 document.querySelectorAll("[data-icon]").forEach(paintIcon);
 
-const MARATHON = 42195;
+const DEFAULT_GOAL_METERS = 42195;
 const MILE = 1609.344;
 const GPS_GAP = 30000;
 const STALE_AFTER = 15000;
 const HISTORY_KEY = "mileline.runs";
 const UNIT_KEY = "mileline.units";
+const GOAL_KEY = "mileline.goalMeters";
+const goalFormat = new Intl.NumberFormat(undefined, { maximumFractionDigits:3 });
 const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 let history = readStorage(HISTORY_KEY, []);
 let unit = readStorage(UNIT_KEY, "km") === "mi" ? "mi" : "km";
+const savedGoal = readStorage(GOAL_KEY, DEFAULT_GOAL_METERS);
+let goalMeters = validGoal(savedGoal) ? savedGoal : DEFAULT_GOAL_METERS;
 let run = null;
 let lastRun = null;
 let watch = null;
@@ -91,6 +95,51 @@ function paceString(mps, length) {
   return Number.isFinite(mps) && mps >= 0.35 ? clock(Math.round(length / mps) * 1000, false) : "—";
 }
 function unitLength() { return unit === "km" ? 1000 : MILE; }
+
+function validGoal(meters) {
+  return Number.isFinite(meters) && meters > 0;
+}
+function openGoalEditor() {
+  const input = el("goal-input");
+  input.value = Number((goalMeters / unitLength()).toPrecision(12));
+  el("goal-input-unit").textContent = unit;
+  el("goal-error").textContent = "";
+  input.removeAttribute("aria-invalid");
+  el("goal-dialog").showModal();
+  input.select();
+}
+function saveGoal(event) {
+  event.preventDefault();
+  const input = el("goal-input");
+  const distance = input.valueAsNumber * unitLength();
+  if (!validGoal(distance)) {
+    el("goal-error").textContent = "Enter a distance greater than zero.";
+    input.setAttribute("aria-invalid", "true");
+    input.focus();
+    return;
+  }
+  const displayedGoal = Number((goalMeters / unitLength()).toPrecision(12));
+  if (input.valueAsNumber !== displayedGoal) {
+    goalMeters = distance;
+    writeStorage(GOAL_KEY, goalMeters);
+  }
+  el("goal-dialog").close();
+  render();
+}
+function renderGoal(meters) {
+  const target = goalMeters / unitLength();
+  const formatted = target < 0.001
+    ? target.toPrecision(3)
+    : goalFormat.format(target);
+  const label = formatted + " " + unit;
+  const percent = Math.min(100, 100 * (meters / goalMeters));
+  const progress = el("progress");
+  progress.setAttribute("aria-valuenow", percent.toFixed(1));
+  progress.setAttribute("aria-valuetext", (meters / unitLength()).toFixed(2) + " of " + label);
+  el("progress-fill").style.width = percent + "%";
+  el("goal").textContent = label;
+  el("edit-goal").setAttribute("aria-label", "Edit distance goal of " + label);
+}
 
 function setGps(message) {
   if (el("gps-message").textContent !== message) el("gps-message").textContent = message;
@@ -513,10 +562,7 @@ function render() {
   el("pace").textContent = paceString(speed, length);
   el("average").textContent = paceString(elapsed > 0 ? meters * 1000 / elapsed : null, length);
   for (const node of document.querySelectorAll(".pace-unit")) node.textContent = "min/" + unit;
-  const percent = Math.min(100, 100 * meters / MARATHON);
-  el("progress").setAttribute("aria-valuenow", percent.toFixed(1));
-  el("progress-fill").style.width = percent + "%";
-  el("goal").textContent = unit === "km" ? "42.195 km" : "26.22 mi";
+  renderGoal(meters);
   const main = !active ? ["play", "Start run"] : state === "paused" ? ["play", "Resume"] : ["pause", "Pause"];
   if (el("primary-icon").dataset.icon !== main[0]) {
     el("primary-icon").dataset.icon = main[0];
@@ -733,6 +779,13 @@ el("primary").addEventListener("click", () => {
   else pause();
 });
 el("finish").addEventListener("click", finish);
+el("edit-goal").addEventListener("click", openGoalEditor);
+el("goal-cancel").addEventListener("click", () => el("goal-dialog").close());
+el("goal-form").addEventListener("submit", saveGoal);
+el("goal-input").addEventListener("input", event => {
+  el("goal-error").textContent = "";
+  event.target.removeAttribute("aria-invalid");
+});
 el("heart-rate-device").addEventListener("click", () => {
   if (!heartRateSupported) return;
   if (heartRateDeviceSelected) android.disconnectHeartRateDevice();
