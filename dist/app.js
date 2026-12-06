@@ -45,6 +45,9 @@ let mapRevision = "";
 let splitRevision = "";
 const tiles = new Map();
 const android = window.MilelineAndroid;
+const nativeRecording = typeof android?.readRecordingEvents === "function";
+let recordingOffset = 0;
+let recordingRequestPending = false;
 if (android) el("storage-note").textContent = "Run history is stored on this device.";
 const brand = getComputedStyle(document.documentElement).getPropertyValue("--brand").trim();
 const canvas = el("route");
@@ -96,16 +99,61 @@ function resetMap() {
 }
 function start() {
   if (run) return;
-  run = { state:"acquiring", start:Date.now(), active:0, since:null, meters:0, speed:null,
-    anchor:null, points:[], marks:[], lastSample:null, segment:0 };
-  resetMap();
-  setGps("Waiting for a GPS fix to start recording.");
+  if (nativeRecording) {
+    requestRecording();
+    return;
+  }
+  createRun(Date.now());
   startWatch();
   holdScreen();
   render();
 }
+function createRun(startTime) {
+  run = { state:"acquiring", start:startTime, active:0, since:null, meters:0, speed:null,
+    anchor:null, points:[], marks:[], lastSample:null, segment:0 };
+  resetMap();
+  setGps("Waiting for a GPS fix to start recording.");
+}
+function requestRecording() {
+  recordingRequestPending = true;
+  android.startRecording();
+  render();
+}
+window.onRecordingRequest = result => {
+  recordingRequestPending = false;
+  if (result === "permission") gpsFailure({ code:1 });
+  else if (result === "unavailable") setGps("Unable to start GPS recording. Check that Location is on, then try again.");
+  syncRecording();
+  render();
+};
+function syncRecording() {
+  if (!nativeRecording) return;
+  const events = JSON.parse(android.readRecordingEvents(recordingOffset));
+  recordingOffset += events.length;
+  for (const [type, time, lat, lon, accuracy, speed] of events) {
+    if (type === "start" || type === "resume") {
+      clearWatch();
+      liveLocation = null;
+      locationState = "waiting";
+      if (type === "start") createRun(time);
+      else acquireFix();
+    } else if (type === "fix") {
+      receivePosition({ coords:{ latitude:lat, longitude:lon, accuracy, speed }, timestamp:time }, true);
+    } else if (type === "pause") {
+      pauseAt(time);
+    } else if (type === "unavailable") {
+      run.speed = null;
+      locationState = "unavailable";
+      setGps("GPS is unavailable. Turn on Location or wait for a fix outdoors.");
+    } else if (type === "error") {
+      pauseAt(time);
+      locationState = "unavailable";
+      setGps("GPS recording stopped. Check that Location is on, then try again.");
+    }
+  }
+}
 function startWatch() {
-  if (watch !== null || document.hidden) return;
+  if (watch !== null || document.hidden || (nativeRecording && run)) return;
   if (!navigator.geolocation || !window.isSecureContext) {
     gpsFailure({ code:1 });
     return;
@@ -142,12 +190,17 @@ function gpsFailure(error) {
   }
   render();
 }
-function receivePosition({ coords, timestamp }) {
+function receivePosition({ coords, timestamp }, recorded = false) {
   const point = { lat:coords.latitude, lon:coords.longitude, accuracy:coords.accuracy, t:timestamp };
-  if (!Number.isFinite(point.t) || Date.now() - point.t > STALE_AFTER || point.t <= (liveLocation?.t ?? 0)) return;
+  if (!Number.isFinite(point.t) || (!recorded && Date.now() - point.t > STALE_AFTER)
+      || point.t <= (liveLocation?.t ?? 0)) return;
   if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon) || !Number.isFinite(point.accuracy) || point.accuracy > 100) {
     locationState = "weak";
-    render();
+    if (run && run.state !== "paused") {
+      run.speed = null;
+      setGps("GPS accuracy is low. Waiting for a stronger fix.");
+    }
+    if (!recorded) render();
     return;
   }
 
@@ -156,22 +209,23 @@ function receivePosition({ coords, timestamp }) {
   locationState = point.accuracy <= 35 ? "ready" : "weak";
   if (run && run.state !== "paused") {
     if (locationState === "ready") {
-      recordPosition(point, coords.speed);
-      setGps("GPS active · Keep this page open during your run.");
+      recordPosition(point, coords.speed, recorded ? point.t : Date.now());
+      setGps(recorded ? "GPS active · Recording continues in the background."
+        : "GPS active · Keep this page open during your run.");
     } else {
       run.speed = null;
       setGps("GPS accuracy is low. Waiting for a stronger fix.");
     }
   }
-  render();
+  if (!recorded) render();
 }
-function recordPosition(point, reportedSpeed) {
+function recordPosition(point, reportedSpeed, time) {
   const anchor = run.anchor;
   if (!anchor || point.t - (run.lastSample ?? 0) > GPS_GAP) {
     if (anchor) run.segment++;
-    if (run.since === null) run.since = Date.now();
+    if (run.since === null) run.since = time;
     run.state = "running";
-    addPoint(point, 0, null);
+    addPoint(point, 0, null, time);
     return;
   }
   const distance = metersBetween(anchor, point);
@@ -181,15 +235,15 @@ function recordPosition(point, reportedSpeed) {
   if (distance / seconds > 12) return;
   if (distance >= minMovement && deviceSpeed !== 0) {
     const measured = deviceSpeed ?? distance / seconds;
-    addPoint(point, distance, run.speed === null ? measured : run.speed * .35 + measured * .65);
+    addPoint(point, distance, run.speed === null ? measured : run.speed * .35 + measured * .65, time);
   } else if (deviceSpeed !== null || seconds >= 5) {
     run.speed = deviceSpeed ?? 0;
   }
   run.lastSample = point.t;
 }
-function addPoint(point, increment, mps) {
+function addPoint(point, increment, mps, time) {
   const segmentStart = run.anchor === null || run.anchor.segment !== run.segment;
-  const elapsed = activeTime(run);
+  const elapsed = activeTime(run, time);
   if (segmentStart) run.marks.push({ meters:run.meters, elapsed });
   run.meters += increment;
   run.speed = mps;
@@ -205,23 +259,42 @@ function breakTrack() {
   run.lastSample = null;
 }
 function pause() {
-  run.active = activeTime(run);
+  if (nativeRecording) {
+    android.pauseRecording();
+    syncRecording();
+  } else {
+    pauseAt(Date.now());
+  }
+  render();
+}
+function pauseAt(time) {
+  run.active = activeTime(run, time);
   run.since = null;
   run.state = "paused";
   breakTrack();
   releaseScreen();
   setGps("Session paused.");
-  render();
 }
-function resume() {
+function acquireFix() {
   run.state = "acquiring";
   setGps("Waiting for a GPS fix to resume recording.");
+}
+function resume() {
+  if (nativeRecording) {
+    requestRecording();
+    return;
+  }
+  acquireFix();
   startWatch();
   holdScreen();
   render();
 }
 function finish() {
-  if (!run) return;
+  if (!run || recordingRequestPending) return;
+  if (nativeRecording) {
+    android.pauseRecording();
+    syncRecording();
+  }
   const completed = run;
   completed.elapsed = activeTime(completed);
   completed.saved = false;
@@ -232,6 +305,11 @@ function finish() {
   }
   releaseScreen();
   run = null;
+  if (nativeRecording) {
+    android.clearRecording();
+    recordingOffset = 0;
+    startWatch();
+  }
   if (completed.points.length) lastRun = completed;
   resetMap();
   if (completed.saved) setGps("Run saved to History.");
@@ -241,8 +319,9 @@ function finish() {
 }
 async function holdScreen() {
   if (document.hidden || !run || run.state === "paused") return;
+  if (nativeRecording) return;
   if (android) {
-    android.keepScreenOn(true);
+    android.keepScreenOn?.(true);
     return;
   }
   if (!navigator.wakeLock || wakePending || wakeLock) return;
@@ -261,7 +340,7 @@ async function holdScreen() {
   } finally { wakePending = false; }
 }
 function releaseScreen() {
-  if (android) android.keepScreenOn(false);
+  if (android && !nativeRecording) android.keepScreenOn?.(false);
   if (wakeLock) {
     wakeLock.release().catch(() => {});
     wakeLock = null;
@@ -270,8 +349,9 @@ function releaseScreen() {
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     clearWatch();
-    if (run && run.state !== "paused") breakTrack();
+    if (!nativeRecording && run && run.state !== "paused") breakTrack();
   } else {
+    syncRecording();
     if (locationState !== "blocked") startWatch();
     holdScreen();
     render();
@@ -430,6 +510,8 @@ function render() {
     paintIcon(el("primary-icon"));
   }
   el("primary-label").textContent = main[1];
+  el("primary").disabled = recordingRequestPending;
+  el("finish").disabled = recordingRequestPending;
   el("finish").hidden = !active;
   el("share-last").hidden = active || history.length === 0;
   renderLocation();
@@ -556,6 +638,7 @@ function updateUnit() {
 }
 
 el("primary").addEventListener("click", () => {
+  if (recordingRequestPending) return;
   if (!run) start();
   else if (run.state === "paused") resume();
   else pause();
@@ -587,6 +670,8 @@ el("recenter").addEventListener("click", () => {
 });
 new ResizeObserver(drawMap).observe(el("map"));
 setInterval(() => {
+  if (document.hidden) return;
+  syncRecording();
   if (liveLocation && (locationState === "ready" || locationState === "weak")
       && Date.now() - liveLocation.t >= STALE_AFTER) {
     locationState = "stale";
@@ -596,5 +681,6 @@ setInterval(() => {
     render();
   }
 }, 500);
+syncRecording();
 updateUnit();
 startWatch();

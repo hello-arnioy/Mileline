@@ -10,7 +10,7 @@ Mileline is a GPS run tracker for marathon training and race day. It shows your 
 
 ## Record a run
 
-Tap **Start run** and wait for a GPS fix. Keep Mileline open while recording. Use **Pause** and **Resume** for breaks, then tap **Finish** to save the run.
+Tap **Start run** and wait for a GPS fix. On Android, the run keeps recording while you switch apps or lock the screen. Allow notifications to return to your run from the Mileline recording notification. Use **Pause** and **Resume** for breaks, then tap **Finish** to save the run. When using Mileline in a browser, keep the page visible while recording.
 
 Open **History** to see saved runs or choose **Download GPX** to export a route. History is stored on your device and is cleared if you uninstall the app or clear its data. Map tiles load from OpenStreetMap when an internet connection is available.
 

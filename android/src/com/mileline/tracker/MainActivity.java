@@ -13,7 +13,6 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.util.Base64;
 import android.view.WindowInsets;
-import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
@@ -39,8 +38,12 @@ public final class MainActivity extends Activity {
     private static final String ORIGIN = "https://" + HOST;
     private static final int LOCATION = 1;
     private static final int SAVE_FILE = 2;
+    private static final int NOTIFICATIONS = 3;
     private static final int BACKGROUND = Color.rgb(21, 19, 17);
 
+    private WebView app;
+    private boolean locationPermissionPending;
+    private boolean recordingRequested;
     private GeolocationPermissions.Callback locationRequest;
     private byte[] pendingExport;
     private String exportSuccess;
@@ -62,13 +65,13 @@ public final class MainActivity extends Activity {
             getWindow().setNavigationBarColor(BACKGROUND);
         }
 
-        WebView app = new WebView(this);
+        app = new WebView(this);
         app.setBackgroundColor(BACKGROUND);
         WebSettings settings = app.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.5.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.6.0");
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -89,9 +92,7 @@ public final class MainActivity extends Activity {
                     return;
                 }
                 locationRequest = (ignored, granted, remember) -> callback.invoke(origin, granted, false);
-                requestPermissions(new String[]{
-                    Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION
-                }, LOCATION);
+                requestPreciseLocation();
             }
         });
         app.addJavascriptInterface(new AndroidActions(), "MilelineAndroid");
@@ -104,14 +105,51 @@ public final class MainActivity extends Activity {
         return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
+    private void requestPreciseLocation() {
+        if (locationPermissionPending) return;
+        locationPermissionPending = true;
+        requestPermissions(new String[]{
+            Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION
+        }, LOCATION);
+    }
+
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(request, permissions, results);
-        if (request == LOCATION && locationRequest != null) {
+        if (request != LOCATION) return;
+        locationPermissionPending = false;
+        boolean granted = hasPreciseLocation();
+        if (locationRequest != null) {
             var callback = locationRequest;
             locationRequest = null;
-            callback.invoke(ORIGIN, hasPreciseLocation(), false);
+            callback.invoke(ORIGIN, granted, false);
         }
+        if (recordingRequested) {
+            recordingRequested = false;
+            if (granted) startRecording();
+            else notifyRecordingRequest("permission");
+        }
+    }
+
+    private void startRecording() {
+        if (!hasPreciseLocation()) {
+            recordingRequested = true;
+            requestPreciseLocation();
+            return;
+        }
+
+        boolean started = RunRecordingService.startRecording(this);
+        notifyRecordingRequest(started ? "started" : "unavailable");
+        if (started && Build.VERSION.SDK_INT >= 33
+            && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+            && !getPreferences(MODE_PRIVATE).getBoolean("askedForNotifications", false)) {
+            getPreferences(MODE_PRIVATE).edit().putBoolean("askedForNotifications", true).apply();
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, NOTIFICATIONS);
+        }
+    }
+
+    private void notifyRecordingRequest(String result) {
+        app.evaluateJavascript("window.onRecordingRequest(" + org.json.JSONObject.quote(result) + ")", null);
     }
 
     private static final class LocalAppClient extends WebViewClient {
@@ -169,11 +207,23 @@ public final class MainActivity extends Activity {
 
     private final class AndroidActions {
         @JavascriptInterface
-        public void keepScreenOn(boolean keepOn) {
-            runOnUiThread(() -> {
-                if (keepOn) getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-                else getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-            });
+        public void startRecording() {
+            runOnUiThread(MainActivity.this::startRecording);
+        }
+
+        @JavascriptInterface
+        public void pauseRecording() {
+            RunRecordingService.pauseRecording(getApplicationContext());
+        }
+
+        @JavascriptInterface
+        public void clearRecording() {
+            RunRecordingService.clearRecording();
+        }
+
+        @JavascriptInterface
+        public String readRecordingEvents(int offset) {
+            return RunRecordingService.readEvents(offset);
         }
 
         @JavascriptInterface
