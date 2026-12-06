@@ -5,7 +5,7 @@ const profileEnabled = /^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(profileCo
   && /^sb_publishable_[A-Za-z0-9_-]+$/.test(profileConfig.publishableKey);
 const profileStorageKey = "mileline.profile." + profileConfig.url.replace(/\/$/, "");
 let profileSession = profileEnabled ? readStorage(profileStorageKey, null) : null;
-let profilePhone = "";
+let profileEmail = "";
 let profileBusy = false;
 let resendAfter = 0;
 
@@ -34,14 +34,13 @@ function storeProfile(session) {
 }
 function profileView(view, message = "") {
   el("profile-disabled").hidden = view !== "disabled";
-  el("phone-form").hidden = view !== "phone";
+  el("email-form").hidden = view !== "email";
   el("code-form").hidden = view !== "code";
   el("name-form").hidden = view !== "name";
   el("profile-message").textContent = message;
 }
 function presentProfile(user, message = "") {
-  const number = user.phone ?? "";
-  el("profile-number").textContent = number.startsWith("+") ? number : "+" + number;
+  el("signed-in-email").textContent = user.email ?? "";
   el("profile-name").value = user.user_metadata?.display_name ?? "";
   profileView("name", message);
 }
@@ -79,55 +78,51 @@ async function profileAction(action, failureMessage) {
     profileBusy = false;
   }
 }
-async function requestCode(phone) {
-  await authRequest("otp", "POST", { phone, channel:"whatsapp", create_user:true });
-  profilePhone = phone;
+async function requestCode(email) {
+  await authRequest("otp", "POST", { email, create_user:true });
+  profileEmail = email;
   resendAfter = Date.now() + 60000;
   el("profile-code").value = "";
-  el("code-destination").textContent = "Enter the code sent to " + phone + " on WhatsApp.";
+  el("code-destination").textContent = "Enter the code sent to " + email + ".";
   profileView("code");
 }
 
 el("profile-open").addEventListener("click", () => {
   el("profile-dialog").showModal();
   if (!profileEnabled) return profileView("disabled");
-  if (!profileSession && profilePhone) return profileView("code");
-  profileView("phone");
+  if (!profileSession && profileEmail) return profileView("code");
+  profileView("email");
   profileAction(async () => {
     const token = await getProfileToken();
     if (token) presentProfile(await authRequest("user", "GET", null, token));
   }, "Could not load your profile. Check your connection and try again.");
 });
-el("phone-form").addEventListener("submit", event => {
+el("email-form").addEventListener("submit", event => {
   event.preventDefault();
-  const phone = el("profile-phone").value.trim().replace(/[\s().-]/g, "");
-  if (!/^\+[1-9][0-9]{6,14}$/.test(phone)) {
-    el("profile-message").textContent = "Enter a valid number starting with + and the country code.";
-    return;
-  }
-  profileAction(() => requestCode(phone), "Could not send a WhatsApp code. Check the number and try again.");
+  const email = el("profile-email").value.trim();
+  profileAction(() => requestCode(email), "Could not send a sign-in code. Check the email address and try again.");
 });
-el("change-number").addEventListener("click", () => {
-  profilePhone = "";
+el("change-email").addEventListener("click", () => {
+  profileEmail = "";
   el("profile-code").value = "";
-  profileView("phone");
+  profileView("email");
 });
 el("resend-code").addEventListener("click", () => {
   if (Date.now() < resendAfter) {
     el("profile-message").textContent = "Wait one minute after your last request before resending.";
     return;
   }
-  if (profilePhone) profileAction(() => requestCode(profilePhone), "Could not resend the code. Try again.");
+  if (profileEmail) profileAction(() => requestCode(profileEmail), "Could not resend the code. Try again.");
 });
 el("code-form").addEventListener("submit", event => {
   event.preventDefault();
-  if (!profilePhone) return;
+  if (!profileEmail) return;
   const token = el("profile-code").value.trim();
   profileAction(async () => {
-    const session = await authRequest("verify", "POST", { phone:profilePhone, token, type:"sms" });
+    const session = await authRequest("verify", "POST", { email:profileEmail, token, type:"email" });
     storeProfile({ access_token:session.access_token, refresh_token:session.refresh_token,
       expires_at:session.expires_at ?? Math.floor(Date.now() / 1000) + session.expires_in });
-    profilePhone = "";
+    profileEmail = "";
     el("profile-code").value = "";
     presentProfile(session.user);
   }, "The code could not be verified. Check it or request a new one.");
@@ -141,7 +136,7 @@ el("name-form").addEventListener("submit", event => {
   }
   profileAction(async () => {
     const token = await getProfileToken();
-    if (!token) return profileView("phone", "Sign in again to edit your profile.");
+    if (!token) return profileView("email", "Sign in again to edit your profile.");
     const user = await authRequest("user", "PUT", { data:{ display_name:name } }, token);
     presentProfile(user, "Profile saved.");
   }, "Could not save your profile. Try again.");
@@ -151,9 +146,9 @@ el("sign-out").addEventListener("click", () => {
     const token = await getProfileToken();
     if (token) await authRequest("logout?scope=local", "POST", null, token);
     storeProfile(null);
-    el("profile-phone").value = "";
+    el("profile-email").value = "";
     el("profile-name").value = "";
-    el("profile-number").textContent = "";
-    profileView("phone", "Signed out.");
+    el("signed-in-email").textContent = "";
+    profileView("email", "Signed out.");
   }, "Could not sign out. Check your connection and try again.");
 });

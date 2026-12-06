@@ -78,22 +78,22 @@
   </dialog>
   <dialog id="profile-dialog" aria-labelledby="profile-title">
     <div class="dialog-heading"><h2 id="profile-title">Your profile</h2><form method="dialog"><button class="icon-button" aria-label="Close profile">×</button></form></div>
-    <p id="profile-disabled">WhatsApp sign-in is currently disabled. You can track and share runs without an account.</p>
-    <form id="phone-form" class="profile-form" hidden>
-      <label for="profile-phone">Mobile number</label>
-      <input id="profile-phone" type="tel" autocomplete="tel" placeholder="+8801…" required maxlength="24">
-      <p>Include your country code. We’ll send a one-time code on WhatsApp.</p>
-      <button type="submit" class="primary">Send WhatsApp code</button>
+    <p id="profile-disabled">Email sign-in will be available once email delivery is connected. You can track and share runs without an account.</p>
+    <form id="email-form" class="profile-form" hidden>
+      <label for="profile-email">Email address</label>
+      <input id="profile-email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
+      <p>We’ll email you a one-time sign-in code.</p>
+      <button type="submit" class="primary">Send sign-in code</button>
     </form>
     <form id="code-form" class="profile-form" hidden>
       <p id="code-destination"></p>
       <label for="profile-code">Verification code</label>
-      <input id="profile-code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4,10}" required maxlength="10">
+      <input id="profile-code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6">
       <button type="submit" class="primary">Verify code</button>
-      <div class="dialog-actions"><button id="change-number" class="outline" type="button">Change number</button><button id="resend-code" class="outline" type="button">Resend code</button></div>
+      <div class="dialog-actions"><button id="change-email" class="outline" type="button">Change email</button><button id="resend-code" class="outline" type="button">Resend code</button></div>
     </form>
     <form id="name-form" class="profile-form" hidden>
-      <p id="profile-number"></p>
+      <p id="signed-in-email"></p>
       <label for="profile-name">Display name</label>
       <input id="profile-name" type="text" autocomplete="nickname" required maxlength="60">
       <div class="dialog-actions"><button id="sign-out" class="outline" type="button">Sign out</button><button class="primary" type="submit">Save profile</button></div>
