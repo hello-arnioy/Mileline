@@ -7,17 +7,15 @@
   <meta name="description" content="Track your running route, speed, pace and distance live with GPS.">
   <title>Mileline — Live Run Tracker</title>
   <link rel="stylesheet" href="style.css">
-  <script src="auth-config.js" defer></script>
   <script src="app.js" defer></script>
   <script src="achievement.js" defer></script>
-  <script src="profile.js" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="top-inner">
       <a class="brand" href="./" aria-label="Mileline home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>MILELINE<span class="brand-stop">.</span></a>
       <nav aria-label="Dashboard"><button id="track-tab" type="button" aria-current="page"><span data-icon="pulse"></span> Live run</button><button id="history-tab" type="button"><span data-icon="history"></span> History</button></nav>
-      <div class="header-actions"><button id="units" class="units" type="button" aria-label="Switch to miles"><span class="selected">KM</span><span>MI</span></button><button id="profile-open" class="profile-open" type="button" aria-label="Open profile"><span data-icon="person"></span></button></div>
+      <button id="units" class="units" type="button" aria-label="Switch to miles"><span class="selected">KM</span><span>MI</span></button>
     </div>
   </header>
   <main>
@@ -75,30 +73,6 @@
     <canvas id="achievement" width="1080" height="1080" role="img" aria-label="Run achievement card"></canvas>
     <div class="dialog-actions"><button class="outline" id="save-card" type="button" disabled>Save image</button><button class="primary" id="share-card" type="button" disabled>Share card</button></div>
     <p id="card-message" class="dialog-message" role="status"></p>
-  </dialog>
-  <dialog id="profile-dialog" aria-labelledby="profile-title">
-    <div class="dialog-heading"><h2 id="profile-title">Your profile</h2><form method="dialog"><button class="icon-button" aria-label="Close profile">×</button></form></div>
-    <p id="profile-disabled">Email sign-in will be available once email delivery is connected. You can track and share runs without an account.</p>
-    <form id="email-form" class="profile-form" hidden>
-      <label for="profile-email">Email address</label>
-      <input id="profile-email" type="email" autocomplete="email" placeholder="you@example.com" required maxlength="254">
-      <p>We’ll email you a one-time sign-in code.</p>
-      <button type="submit" class="primary">Send sign-in code</button>
-    </form>
-    <form id="code-form" class="profile-form" hidden>
-      <p id="code-destination"></p>
-      <label for="profile-code">Verification code</label>
-      <input id="profile-code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{6}" required maxlength="6">
-      <button type="submit" class="primary">Verify code</button>
-      <div class="dialog-actions"><button id="change-email" class="outline" type="button">Change email</button><button id="resend-code" class="outline" type="button">Resend code</button></div>
-    </form>
-    <form id="name-form" class="profile-form" hidden>
-      <p id="signed-in-email"></p>
-      <label for="profile-name">Display name</label>
-      <input id="profile-name" type="text" autocomplete="nickname" required maxlength="60">
-      <div class="dialog-actions"><button id="sign-out" class="outline" type="button">Sign out</button><button class="primary" type="submit">Save profile</button></div>
-    </form>
-    <p id="profile-message" class="dialog-message" role="status"></p>
   </dialog>
 </body>
 </html>

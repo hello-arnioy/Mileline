@@ -16,20 +16,7 @@ Open **History** to see saved runs or choose **Download GPX** to export a route.
 
 ### Share an achievement card
 
-Tap **Share last run** on the Live Run screen or **Share card** next to any saved run in History. Preview the card, then share it through Android’s share menu or save the PNG. The card shows the run date, distance, elapsed time, and average pace. The card omits the GPS path and account details.
-
-### Email profiles
-
-Email sign-in uses a six-digit code. Tracking, History, and achievement cards work without an account.
-
-To enable email sign-in on a hosted project:
-
-1. Enable email sign-in and keep email confirmation enabled in Supabase Auth.
-2. Connect a [custom SMTP sender](https://supabase.com/docs/guides/auth/auth-smtp) for delivery to users outside the Supabase project team.
-3. In Authentication → Emails, use `{{ .Token }}` in both **Confirm sign up** and **Magic link or OTP** to [send codes](https://supabase.com/docs/guides/auth/auth-email-passwordless) to new and returning users.
-4. Add the Supabase project URL and publishable key to `dist/auth-config.js`, then rebuild. Enter SMTP credentials only in the provider dashboard.
-
-The email address and display name are stored by Supabase. Run history stays on the device.
+Tap **Share last run** on the Live Run screen or **Share card** next to any saved run in History. Preview the card, then share it through Android’s share menu or save the PNG. The card shows the run date, distance, elapsed time, average pace, and an outline of the recorded GPS route when available.
 
 ## Build the APK
 

@@ -68,7 +68,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setGeolocationEnabled(true);
-        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.4.0");
+        settings.setUserAgentString(settings.getUserAgentString() + " Mileline/1.5.0");
         settings.setAllowFileAccess(false);
         settings.setAllowContentAccess(false);
         settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
@@ -116,7 +116,7 @@ public final class MainActivity extends Activity {
 
     private static final class LocalAppClient extends WebViewClient {
         private static final String POLICY = "default-src 'none'; script-src 'self'; "
-            + "style-src 'self'; img-src https://tile.openstreetmap.org; connect-src https://*.supabase.co; "
+            + "style-src 'self'; img-src https://tile.openstreetmap.org; "
             + "base-uri 'none'; object-src 'none'; form-action 'none'; frame-src 'none'";
 
         @Override
@@ -144,8 +144,7 @@ public final class MainActivity extends Activity {
                 mime = "text/html";
             } else if ("/style.css".equals(path)) {
                 mime = "text/css";
-            } else if ("/app.js".equals(path) || "/achievement.js".equals(path)
-                || "/auth-config.js".equals(path) || "/profile.js".equals(path)) {
+            } else if ("/app.js".equals(path) || "/achievement.js".equals(path)) {
                 mime = "text/javascript";
             } else {
                 return missing();

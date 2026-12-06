@@ -13,7 +13,6 @@ const icons = {
   speed: '<path d="M4 18a9 9 0 1 1 16 0H4zm8-4 4-4M7 11l1 1m4-5v2m5 3 1-1"/>',
   bolt: '<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>',
   chart: '<path d="M4 4v16h16M8 15l4-4 3 2 4-6"/>',
-  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
   share: '<path d="M12 16V3m-4 4 4-4 4 4M5 11v9h14v-9"/>',
   flag: '<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>'
 };

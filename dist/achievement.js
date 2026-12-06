@@ -21,7 +21,6 @@ function showAchievement(entry) {
   share.disabled = true;
   share.hidden = false;
   el("card-message").textContent = "";
-  canvas.setAttribute("aria-label", distance + " " + unit + ", elapsed time " + duration + ", average pace " + pace + ", " + date);
 
   image.fillStyle = "#191411";
   image.fillRect(0, 0, 1080, 1080);
@@ -30,13 +29,9 @@ function showAchievement(entry) {
   glow.addColorStop(1, "#50220f");
   image.fillStyle = glow;
   image.fillRect(0, 0, 1080, 1080);
-  image.strokeStyle = "#fe6f3546";
-  image.lineWidth = 3;
-  for (let lane = 0; lane < 6; lane++) {
-    image.beginPath();
-    image.ellipse(1060, 108, 530 - lane * 40, 254 - lane * 19, -0.52, 0, 2 * Math.PI);
-    image.stroke();
-  }
+  const hasRoute = drawAchievementRoute(image, entry.points);
+  const description = distance + " " + unit + ", elapsed time " + duration + ", average pace " + pace + ", " + date;
+  canvas.setAttribute("aria-label", description + (hasRoute ? ", with recorded route outline" : ""));
   image.strokeStyle = "#85523b";
   image.strokeRect(40, 40, 1000, 1000);
 
@@ -86,6 +81,56 @@ function showAchievement(entry) {
     share.hidden = !android && !navigator.canShare?.({ files:[cardFile] });
     share.disabled = share.hidden;
   }, "image/png");
+}
+function drawAchievementRoute(image, points = []) {
+  const segments = [];
+  let previous = null;
+  for (const point of points) {
+    if (!Number.isFinite(point.lat) || !Number.isFinite(point.lon)) {
+      previous = null;
+      continue;
+    }
+    if (!previous || point.segment !== previous.segment) segments.push([]);
+    segments.at(-1).push(mercator(point));
+    previous = point;
+  }
+  const paths = segments.filter(segment => segment.length > 1);
+  if (!paths.length) return false;
+
+  const reference = paths[0][0].x;
+  let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
+  for (const path of paths) {
+    for (const point of path) {
+      point.x -= Math.round(point.x - reference);
+      left = Math.min(left, point.x);
+      right = Math.max(right, point.x);
+      top = Math.min(top, point.y);
+      bottom = Math.max(bottom, point.y);
+    }
+  }
+  if (left === right && top === bottom) return false;
+
+  const scale = Math.min(422 / (right - left), 228 / (bottom - top));
+  const centerX = (left + right) / 2;
+  const centerY = (top + bottom) / 2;
+  image.beginPath();
+  for (const path of paths) {
+    path.forEach((point, index) => {
+      const x = 767 + (point.x - centerX) * scale;
+      const y = 202 + (point.y - centerY) * scale;
+      if (index === 0) image.moveTo(x, y);
+      else image.lineTo(x, y);
+    });
+  }
+  image.lineJoin = "round";
+  image.lineCap = "round";
+  image.strokeStyle = "#ff854e45";
+  image.lineWidth = 19;
+  image.stroke();
+  image.strokeStyle = brand;
+  image.lineWidth = 8;
+  image.stroke();
+  return true;
 }
 function sendAndroidCard(file, shouldShare) {
   const reader = new FileReader();
