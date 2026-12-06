@@ -18,7 +18,7 @@ fi
 "$tools_path/aapt2" link -I "$platform" --manifest "$project/AndroidManifest.xml" \
   -A "$project/../dist" -o "$build/resources.apk" "$build/resources.zip"
 "$java_bin/javac" --release 11 -classpath "$platform" -d "$build/classes" \
-  "$project/src/com/mileline/tracker/MainActivity.java"
+  "$project/src/com/mileline/tracker/"*.java
 "$java_bin/jar" cf "$build/classes.jar" -C "$build/classes" .
 JAVA_HOME="${JAVA_HOME}" "$tools_path/d8" --release --min-api 26 --lib "$platform" \
   --output "$build/dex" "$build/classes.jar"

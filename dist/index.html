@@ -7,14 +7,17 @@
   <meta name="description" content="Track your running route, speed, pace and distance live with GPS.">
   <title>Mileline — Live Run Tracker</title>
   <link rel="stylesheet" href="style.css">
+  <script src="auth-config.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="achievement.js" defer></script>
+  <script src="profile.js" defer></script>
 </head>
 <body>
   <header class="top">
     <div class="top-inner">
       <a class="brand" href="./" aria-label="Mileline home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>MILELINE<span class="brand-stop">.</span></a>
       <nav aria-label="Dashboard"><button id="track-tab" type="button" aria-current="page"><span data-icon="pulse"></span> Live run</button><button id="history-tab" type="button"><span data-icon="history"></span> History</button></nav>
-      <button id="units" class="units" type="button" aria-label="Switch to miles"><span class="selected">KM</span><span>MI</span></button>
+      <div class="header-actions"><button id="units" class="units" type="button" aria-label="Switch to miles"><span class="selected">KM</span><span>MI</span></button><button id="profile-open" class="profile-open" type="button" aria-label="Open profile"><span data-icon="person"></span></button></div>
     </div>
   </header>
   <main>
@@ -51,6 +54,7 @@
           <div id="progress" class="progress" role="progressbar" aria-label="Marathon distance" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="progress-fill"></div></div>
           <div class="progress-label"><span>Marathon progress</span><span id="goal">42.195 km</span></div>
           <div class="actions"><button id="primary" class="primary" type="button"><span id="primary-icon" data-icon="play"></span><span id="primary-label">Start run</span></button><button id="finish" class="outline" type="button" hidden><span data-icon="stop"></span> Finish</button></div>
+          <button id="share-last" class="outline share-last" type="button" hidden><span data-icon="share"></span> Share last run</button>
           <p id="gps-status" class="gps-status" role="status"><span data-icon="target"></span><span id="gps-message">Tap Start run to record your route.</span></p>
         </aside>
       </div>
@@ -66,5 +70,35 @@
     </section>
     <footer><span>MILELINE</span><span id="storage-note">Run history is stored in this browser.</span></footer>
   </main>
+  <dialog id="card-dialog" aria-labelledby="card-title">
+    <div class="dialog-heading"><h2 id="card-title">Achievement card</h2><form method="dialog"><button class="icon-button" aria-label="Close card">×</button></form></div>
+    <canvas id="achievement" width="1080" height="1080" role="img" aria-label="Run achievement card"></canvas>
+    <div class="dialog-actions"><button class="outline" id="save-card" type="button" disabled>Save image</button><button class="primary" id="share-card" type="button" disabled>Share card</button></div>
+    <p id="card-message" class="dialog-message" role="status"></p>
+  </dialog>
+  <dialog id="profile-dialog" aria-labelledby="profile-title">
+    <div class="dialog-heading"><h2 id="profile-title">Your profile</h2><form method="dialog"><button class="icon-button" aria-label="Close profile">×</button></form></div>
+    <p id="profile-disabled">WhatsApp sign-in is currently disabled. You can track and share runs without an account.</p>
+    <form id="phone-form" class="profile-form" hidden>
+      <label for="profile-phone">Mobile number</label>
+      <input id="profile-phone" type="tel" autocomplete="tel" placeholder="+8801…" required maxlength="24">
+      <p>Include your country code. We’ll send a one-time code on WhatsApp.</p>
+      <button type="submit" class="primary">Send WhatsApp code</button>
+    </form>
+    <form id="code-form" class="profile-form" hidden>
+      <p id="code-destination"></p>
+      <label for="profile-code">Verification code</label>
+      <input id="profile-code" type="text" autocomplete="one-time-code" inputmode="numeric" pattern="[0-9]{4,10}" required maxlength="10">
+      <button type="submit" class="primary">Verify code</button>
+      <div class="dialog-actions"><button id="change-number" class="outline" type="button">Change number</button><button id="resend-code" class="outline" type="button">Resend code</button></div>
+    </form>
+    <form id="name-form" class="profile-form" hidden>
+      <p id="profile-number"></p>
+      <label for="profile-name">Display name</label>
+      <input id="profile-name" type="text" autocomplete="nickname" required maxlength="60">
+      <div class="dialog-actions"><button id="sign-out" class="outline" type="button">Sign out</button><button class="primary" type="submit">Save profile</button></div>
+    </form>
+    <p id="profile-message" class="dialog-message" role="status"></p>
+  </dialog>
 </body>
 </html>

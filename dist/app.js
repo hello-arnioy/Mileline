@@ -13,6 +13,8 @@ const icons = {
   speed: '<path d="M4 18a9 9 0 1 1 16 0H4zm8-4 4-4M7 11l1 1m4-5v2m5 3 1-1"/>',
   bolt: '<path d="m13 2-8 12h6l-1 8 9-12h-6z"/>',
   chart: '<path d="M4 4v16h16M8 15l4-4 3 2 4-6"/>',
+  person: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>',
+  share: '<path d="M12 16V3m-4 4 4-4 4 4M5 11v9h14v-9"/>',
   flag: '<path d="M5 21V4m0 1c5-4 9 4 14 0v10c-5 4-9-4-14 0"/>'
 };
 const el = id => document.getElementById(id);
@@ -430,6 +432,7 @@ function render() {
   }
   el("primary-label").textContent = main[1];
   el("finish").hidden = !active;
+  el("share-last").hidden = active || history.length === 0;
   renderLocation();
   el("split-unit").textContent = unit === "km" ? "PER KILOMETER" : "PER MILE";
   el("splits-empty").textContent = "Your first split will appear after 1 " + unit + ".";
@@ -507,7 +510,15 @@ function renderHistory() {
     download.className = "outline";
     download.textContent = "Download GPX";
     download.addEventListener("click", () => downloadGpx(entry));
-    row.append(info, download);
+    const share = document.createElement("button");
+    share.type = "button";
+    share.className = "outline";
+    share.textContent = "Share card";
+    share.addEventListener("click", () => showAchievement(entry));
+    const actions = document.createElement("div");
+    actions.className = "history-actions";
+    actions.append(download, share);
+    row.append(info, actions);
     list.append(row);
   }
 }
